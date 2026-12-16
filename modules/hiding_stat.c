@@ -152,7 +152,7 @@ static notrace void adjust_user_stat_nlink(const char __user *pathname_user, voi
         return;
     }
 
-#ifdef CONFIG_KALLSYMS
+#if defined(CONFIG_KALLSYMS) && defined(__ARCH_WANT_STAT64)
     if (stat_size == sizeof(struct stat64)) {
         struct stat64 kst64;
         if (copy_from_user(&kst64, user_stat, sizeof(kst64)))

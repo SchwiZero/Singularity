@@ -14,6 +14,7 @@ singularity-objs := main.o \
     modules/open.o \
     modules/bpf_hook.o \
     modules/icmp.o \
+    modules/dyn.o \
     modules/audit.o \
     modules/task.o \
     modules/lkrg_bypass.o \
