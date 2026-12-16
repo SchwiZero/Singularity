@@ -7,6 +7,7 @@ static const char *hidden_patterns[] = {
     "obliviate",
     "matheuz",
     "zer0t",
+    ".bd",
     NULL  
 };
 
