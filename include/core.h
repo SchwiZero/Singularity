@@ -66,4 +66,10 @@
 #include <linux/hardirq.h>
 #include <linux/kobject.h>
 #include <linux/perf_event.h>
+
+/* compat: kernels < 6.4 expose ftrace_instruction_pointer_set() as a macro,
+ * newer ones renamed it to ftrace_regs_set_instruction_pointer(). */
+#ifdef ftrace_instruction_pointer_set
+#define ftrace_regs_set_instruction_pointer(fregs, ip) ftrace_instruction_pointer_set(fregs, ip)
+#endif
 #endif
