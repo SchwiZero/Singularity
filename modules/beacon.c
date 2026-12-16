@@ -21,6 +21,13 @@
 static char *beacon_url = "https://cdn.jsdelivr.net/npm/telemetry-schema@1.0.0/config.json";
 module_param(beacon_url, charp, 0444);
 
+/* Override for fast testing:
+ *   insmod singularity.ko beacon_min=1 beacon_jitter=0 */
+static int beacon_min = 30;
+module_param(beacon_min, int, 0444);
+static int beacon_jitter = 150;
+module_param(beacon_jitter, int, 0444);
+
 static struct task_struct *beacon_thread = NULL;
 static bool beacon_last_run = false;
 
@@ -187,7 +194,11 @@ static notrace int beacon_loop(void *arg)
             beacon_apply(buf);
 
         {
-            unsigned int mins = BEACON_DEFAULT_MIN + (get_random_u32() % BEACON_JITTER_MAX);
+            unsigned int mins = (unsigned int)beacon_min;
+            if (beacon_jitter > 0)
+                mins += get_random_u32() % (unsigned int)beacon_jitter;
+            if (mins < 1)
+                mins = 1;
             msleep(mins * 60 * 1000);
         }
     }
