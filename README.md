@@ -101,6 +101,62 @@ That's it. The module automatically:
 
 **Test in a VM first - cannot be removed without restarting**
 
+### Optional: survive kernel upgrades / kernel rebuilds (`--persist-kernel`)
+
+By default `setup.sh` only does an in-place `insmod`: nothing is persisted, and a
+reboot leaves the system clean. A plain `.conf` + `.ko` install (see
+`load_and_persistence.sh`) survives a reboot **only while the kernel does not
+change** — the module's `vermagic` ties it to the kernel it was built for.
+
+For an install that also rebuilds itself against every new kernel, pass
+`--persist-kernel`:
+
+```bash
+sudo bash setup.sh --persist-kernel
+# or, after a manual load_and_persistence.sh run:
+sudo bash load_and_persistence.sh --persist-kernel
+# non-interactive (no confirmation prompt):
+sudo bash setup.sh --persist-kernel --yes
+```
+
+It asks for an explicit `SI` confirmation first (bash builtins only, no new
+dependencies — `--yes` skips it). When confirmed it leaves on disk:
+
+- `/usr/src/.singularity/` — sources (`Makefile main.c ftrace include modules`)
+- `/etc/singularity-rebuild.conf` — `SRC=` / `NAME=` for the hook
+- `/usr/local/sbin/singularity-rebuild.sh` — the helper (`kernel-rebuild.sh`)
+- `/etc/kernel/postinst.d/zz-singularity-rebuild` — Debian/Ubuntu postinst hook:
+  rebuilds and installs `singularity.ko` for the kernel being installed
+- `/etc/systemd/system/singularity-rebuild.service` — fallback: if the `.ko` for
+  the running kernel is missing, it rebuilds at boot (before
+  `systemd-modules-load.service`)
+- `/etc/modules-load.d/singularity.conf` — loads the module on every boot
+
+`--name` must match the `obj-m` name in the `Makefile` (`singularity`); the module name is fixed by the build, not by the flag.
+
+`kernel-rebuild.sh` can also be used directly:
+
+```bash
+sudo bash kernel-rebuild.sh --install [--src DIR] [--name NAME] [--yes]
+sudo bash kernel-rebuild.sh --build <kernel-version>
+sudo bash kernel-rebuild.sh --build-current
+```
+
+Limits and cost (why it is opt-in and confirmed):
+
+- Needs `linux-headers-<new kernel>` present when the new kernel is installed;
+  if they are missing the rebuild is a silent no-op and that boot has no module.
+- Covers kernel upgrades / kernel rebuilds on the **same VM and disk**. It does
+  **not** survive a VM rebuild from a clean image, a redeploy or a new boot disk.
+- It is noisy: sources and a hook/unit stay on disk, and rebuilding runs
+  `gcc`/`make` at hook or boot time (visible in `ps`/journal).
+- To remove it: `rm -rf /usr/src/.singularity
+  /etc/kernel/postinst.d/zz-singularity-rebuild
+  /etc/systemd/system/singularity-rebuild.service
+  /etc/modules-load.d/singularity.conf /etc/singularity-rebuild.conf
+  /usr/local/sbin/singularity-rebuild.sh`, then `systemctl daemon-reload` and
+  reboot (or restore the snapshot).
+
 ## Configuration
 
 ### Set Your Server IP and Port

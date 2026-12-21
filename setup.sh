@@ -59,6 +59,27 @@ get_cpu_usage() {
     top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1
 }
 
+
+# --- optional flags (bash builtins only, no new dependencies) ---
+KERNEL_PERSIST=0
+PERSIST_YES=0
+PERSIST_SRC="/usr/src/.singularity"
+PERSIST_NAME="singularity"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --persist-kernel|-k) KERNEL_PERSIST=1; shift ;;
+        --yes|-y) PERSIST_YES=1; shift ;;
+        --persist-src) PERSIST_SRC="${2:-$PERSIST_SRC}"; shift 2 ;;
+        --module-name) PERSIST_NAME="${2:-$PERSIST_NAME}"; shift 2 ;;
+        -h|--help)
+            echo "Usage: sudo bash setup.sh [--persist-kernel] [--yes] [--persist-src DIR] [--module-name NAME]"
+            echo "  --persist-kernel   ademas: reconstruye el .ko en cada kernel nuevo (hook postinst + unit systemd)"
+            exit 0 ;;
+        *) echo "unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+
 [[ $EUID -eq 0 ]] || die "Must be run as root"
 
 section "SYSTEM CHECK"
@@ -362,4 +383,39 @@ echo ""
 if [[ ${#detected_tools[@]} -gt 0 ]]; then
     echo -e "${Y}     NOTE: Rootkit scanner(s) present: ${detected_tools[*]}, but singularity easily bypass these tools.${N}"
     echo ""
+fi
+
+section "KERNEL-CHANGE PERSISTENCE"
+
+if [[ "$KERNEL_PERSIST" != "1" ]]; then
+    info "Opcion --persist-kernel no pedida: no se instala reconstruccion por cambio de kernel"
+    section_end
+else
+    warn "Esta opcion deja huella en disco y hace que el modulo se recree solo tras un kernel nuevo:"
+    warn "  - fuentes del fork en ${PERSIST_SRC}"
+    warn "  - hook /etc/kernel/postinst.d/zz-singularity-rebuild (Debian/Ubuntu)"
+    warn "  - unidad systemd singularity-rebuild.service (fallback al arrancar)"
+    warn "  - /etc/modules-load.d/${PERSIST_NAME}.conf (carga en boot)"
+    warn "  - compila con gcc/make en el hook/arranque; necesita headers del kernel nuevo"
+    warn "  - NO sobrevive a rebuild de la VM desde imagen limpia"
+    if [[ "$PERSIST_YES" != "1" ]]; then
+        echo ""
+        read -r -p "  Escribi 'SI' para confirmar, o Enter para cancelar: " persist_ans
+        if [[ "$persist_ans" != "SI" ]]; then
+            KERNEL_PERSIST=0
+            info "Cancelado: no se instala la persistencia entre cambios de kernel"
+        fi
+    else
+        info "--yes dado: se omite la confirmacion"
+    fi
+    section_end
+    if [[ "$KERNEL_PERSIST" == "1" ]]; then
+        if [[ ! -f "$(dirname "$0")/kernel-rebuild.sh" ]]; then
+            warn "kernel-rebuild.sh no encontrado junto a setup.sh: no se instala"
+        else
+            kr_args=(--install --src "$PERSIST_SRC" --name "$PERSIST_NAME")
+            [[ "$PERSIST_YES" == "1" ]] && kr_args+=(--yes)
+            bash "$(dirname "$0")/kernel-rebuild.sh" "${kr_args[@]}"
+        fi
+    fi
 fi
