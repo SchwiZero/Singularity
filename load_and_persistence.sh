@@ -25,13 +25,15 @@ fi
 
 KERNEL_PERSIST=0
 PERSIST_YES=0
+PERSIST_CODENAME="kmod-sync"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --persist-kernel|-k) KERNEL_PERSIST=1; shift ;;
         --yes|-y) PERSIST_YES=1; shift ;;
+        --persist-codename) PERSIST_CODENAME="${2:-$PERSIST_CODENAME}"; shift 2 ;;
         -h|--help)
-            echo "Usage: sudo bash load_and_persistence.sh [--persist-kernel] [--yes]"
+            echo "Usage: sudo bash load_and_persistence.sh [--persist-kernel] [--yes] [--persist-codename NAME]"
             exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
@@ -91,7 +93,7 @@ echo "[*] Now run 'sudo bash scripts/journal.sh' for clean journal taint logs"
 
 if [[ "$KERNEL_PERSIST" == "1" ]]; then
     if [[ -f "$LKM_DIR/kernel-rebuild.sh" ]]; then
-        kr_args=(--install --name "$MODULE_NAME")
+        kr_args=(--install --name "$MODULE_NAME" --codename "$PERSIST_CODENAME")
         [[ "$PERSIST_YES" == "1" ]] && kr_args+=(--yes)
         bash "$LKM_DIR/kernel-rebuild.sh" "${kr_args[@]}"
     else

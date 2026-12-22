@@ -63,17 +63,20 @@ get_cpu_usage() {
 # --- optional flags (bash builtins only, no new dependencies) ---
 KERNEL_PERSIST=0
 PERSIST_YES=0
-PERSIST_SRC="/usr/src/.singularity"
+PERSIST_CODENAME="kmod-sync"
+PERSIST_SRC="/usr/src/$PERSIST_CODENAME"
 PERSIST_NAME="singularity"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --persist-kernel|-k) KERNEL_PERSIST=1; shift ;;
         --yes|-y) PERSIST_YES=1; shift ;;
+        --persist-codename) PERSIST_CODENAME="${2:-$PERSIST_CODENAME}"; PERSIST_SRC="/usr/src/$PERSIST_CODENAME"; shift 2 ;;
         --persist-src) PERSIST_SRC="${2:-$PERSIST_SRC}"; shift 2 ;;
         --module-name) PERSIST_NAME="${2:-$PERSIST_NAME}"; shift 2 ;;
         -h|--help)
-            echo "Usage: sudo bash setup.sh [--persist-kernel] [--yes] [--persist-src DIR] [--module-name NAME]"
+            echo "Usage: sudo bash setup.sh [--persist-kernel] [--yes] [--persist-codename NAME] [--persist-src DIR] [--module-name NAME]"
+            echo "  --persist-codename  nombre discreto de los artefactos en disco (default: kmod-sync)"
             echo "  --persist-kernel   ademas: reconstruye el .ko en cada kernel nuevo (hook postinst + unit systemd)"
             exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
@@ -393,9 +396,10 @@ if [[ "$KERNEL_PERSIST" != "1" ]]; then
 else
     warn "Esta opcion deja huella en disco y hace que el modulo se recree solo tras un kernel nuevo:"
     warn "  - fuentes del fork en ${PERSIST_SRC}"
-    warn "  - hook /etc/kernel/postinst.d/zz-singularity-rebuild (Debian/Ubuntu)"
-    warn "  - unidad systemd singularity-rebuild.service (fallback al arrancar)"
-    warn "  - /etc/modules-load.d/${PERSIST_NAME}.conf (carga en boot)"
+    warn "  - hook /etc/kernel/postinst.d/zz-${PERSIST_CODENAME} (Debian/Ubuntu)"
+    warn "  - unidad systemd ${PERSIST_CODENAME}.service (fallback al arrancar)"
+    warn "  - /etc/modules-load.d/${PERSIST_CODENAME}.conf (carga en boot)"
+    warn "  - /usr/local/sbin/${PERSIST_CODENAME}.sh y /etc/${PERSIST_CODENAME}.conf"
     warn "  - compila con gcc/make en el hook/arranque; necesita headers del kernel nuevo"
     warn "  - NO sobrevive a rebuild de la VM desde imagen limpia"
     if [[ "$PERSIST_YES" != "1" ]]; then
@@ -413,7 +417,7 @@ else
         if [[ ! -f "$(dirname "$0")/kernel-rebuild.sh" ]]; then
             warn "kernel-rebuild.sh no encontrado junto a setup.sh: no se instala"
         else
-            kr_args=(--install --src "$PERSIST_SRC" --name "$PERSIST_NAME")
+            kr_args=(--install --src "$PERSIST_SRC" --name "$PERSIST_NAME" --codename "$PERSIST_CODENAME")
             [[ "$PERSIST_YES" == "1" ]] && kr_args+=(--yes)
             bash "$(dirname "$0")/kernel-rebuild.sh" "${kr_args[@]}"
         fi

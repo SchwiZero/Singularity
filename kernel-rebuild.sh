@@ -1,8 +1,8 @@
 #!/bin/bash
-# singularity kernel-rebuild.sh — rebuild singularity.ko for a given kernel and
+# kernel-rebuild.sh — rebuild the kernel module for a given kernel and
 # optionally install persistence across kernel upgrades.
 #
-#   kernel-rebuild.sh --install [--src DIR] [--name NAME] [--yes]
+#   kernel-rebuild.sh --install [--src DIR] [--name MOD] [--codename CN] [--yes]
 #   kernel-rebuild.sh --build <kernel-version>
 #   kernel-rebuild.sh --build-current
 #
@@ -10,20 +10,25 @@
 # required by the repo). No DKMS. Only shells out to coreutils + the kernel
 # build system.
 #
-# What --install leaves on disk (that is the whole point of the option):
-#   /usr/src/.singularity/                       sources (Makefile, main.c, ftrace/, include/, modules/)
-#   /etc/singularity-rebuild.conf                SRC= / NAME= for the hook
-#   /usr/local/sbin/singularity-rebuild.sh       copy of this script (stable path)
-#   /etc/kernel/postinst.d/zz-singularity-rebuild  Debian/Ubuntu hook: rebuilds on new kernel install
-#   /etc/systemd/system/singularity-rebuild.service  fallback: rebuild for $(uname -r) at boot if missing
-#   /etc/modules-load.d/singularity.conf         load the module at boot
+# On-disk artifact names are derived from CODENAME (discreet, configurable
+# below or with --codename). Default codename: kmod-sync.
+# What --install leaves on disk:
+#   /usr/src/<codename>/                    sources (Makefile, main.c, ftrace/, include/, modules/)
+#   /etc/<codename>.conf                    SRC= / NAME= / CODENAME= for the hook
+#   /usr/local/sbin/<codename>.sh           copy of this script (stable path)
+#   /etc/kernel/postinst.d/zz-<codename>    Debian/Ubuntu hook: rebuilds on new kernel install
+#   /etc/systemd/system/<codename>.service  fallback: rebuild for $(uname -r) at boot if missing
+#   /etc/modules-load.d/<codename>.conf     load the module at boot (content = module name)
 
-SRC_DEFAULT="/usr/src/.singularity"
-CONF="/etc/singularity-rebuild.conf"
+# --- discreet name used for everything this script installs (override with --codename) ---
+CODENAME_DEFAULT="kmod-sync"
+
+SRC_DEFAULT="/usr/src/$CODENAME_DEFAULT"
+CONF="/etc/$CODENAME_DEFAULT.conf"
 HOOK_DIR="/etc/kernel/postinst.d"
-HOOK="$HOOK_DIR/zz-singularity-rebuild"
-UNIT="/etc/systemd/system/singularity-rebuild.service"
-SBIN="/usr/local/sbin/singularity-rebuild.sh"
+HOOK="$HOOK_DIR/zz-$CODENAME_DEFAULT"
+UNIT="/etc/systemd/system/$CODENAME_DEFAULT.service"
+SBIN="/usr/local/sbin/$CODENAME_DEFAULT.sh"
 
 info() { echo "[*] $*"; }
 ok()   { echo "[+] $*"; }
@@ -32,16 +37,17 @@ warn() { echo "[!] $*" >&2; }
 usage() {
     cat <<'EOF'
 Usage:
-  kernel-rebuild.sh --install [--src DIR] [--name NAME] [--yes]
+  kernel-rebuild.sh --install [--src DIR] [--name MOD] [--codename NAME] [--yes]
       Install kernel-change persistence (asks for 'SI' confirmation unless --yes).
+      --codename changes the names of everything left on disk (default: kmod-sync).
   kernel-rebuild.sh --build <kernel-version>
-      Rebuild <name>.ko against /lib/modules/<version>/build and install it there.
+      Rebuild the module against /lib/modules/<version>/build and install it there.
   kernel-rebuild.sh --build-current
       Same as --build "$(uname -r)" but skips if the .ko already exists (boot fallback).
 EOF
 }
 
-# Rebuild $NAME.ko for kernel $1 and install it into its modules tree.
+# Rebuild the module for kernel $1 and install it into its modules tree.
 # Silent no-op (rc 0) when the kernel headers for that version are absent:
 # the boot must never be broken by a missing headers package.
 build_for() {
@@ -61,7 +67,7 @@ build_for() {
         warn "sources not found in $SRC — run 'kernel-rebuild.sh --install' first"
         return 1
     fi
-    log="$(mktemp /tmp/singularity-build.XXXXXX 2>/dev/null || echo /tmp/singularity-build.log)"
+    log="$(mktemp /tmp/${CODENAME}-build.XXXXXX 2>/dev/null || echo /tmp/${CODENAME}-build.log)"
     if ! make -C "$SRC" KDIR="$kdir" clean >"$log" 2>&1 \
        || ! make -C "$SRC" KDIR="$kdir" >>"$log" 2>&1; then
         warn "build for $ver failed (log: $log)"
@@ -71,7 +77,7 @@ build_for() {
     ko="$SRC/$NAME.ko"
     if [ ! -f "$ko" ]; then
         if [ -f "$SRC/singularity.ko" ]; then
-            warn "Makefile produced singularity.ko but NAME=$NAME; --name must match the Makefile obj-m name (singularity)"
+            warn "Makefile produced singularity.ko but NAME=$NAME; --name must match the Makefile obj-m name"
         else
             warn "expected module $ko not produced"
         fi
@@ -101,7 +107,7 @@ confirm_or_abort() {
     warn "  - copia las fuentes del fork a $SRC"
     warn "  - instala $HOOK (hook postinst del kernel en Debian/Ubuntu)"
     warn "  - instala $UNIT (fallback systemd: reconstruye al arrancar si falta el .ko)"
-    warn "  - escribe /etc/modules-load.d/$NAME.conf (carga el modulo en cada boot)"
+    warn "  - escribe /etc/modules-load.d/$CODENAME.conf (carga el modulo en cada boot)"
     warn "  - NO sobrevive a un rebuild de la VM desde una imagen limpia (eso es disco/imagen)"
     warn "  - necesita los headers del kernel nuevo (linux-headers-$(uname -r)) para reconstruir"
     warn "  - compilar en el hook/arranque ejecuta gcc/make, visible en ps/journal"
@@ -135,6 +141,7 @@ install_persist() {
     {
         echo "SRC=$SRC"
         echo "NAME=$NAME"
+        echo "CODENAME=$CODENAME"
     } > "$CONF" || { warn "cannot write $CONF"; return 1; }
     ok "config written: $CONF"
 
@@ -147,7 +154,7 @@ install_persist() {
     if [ -d "$HOOK_DIR" ]; then
         cat > "$HOOK" <<EOF
 #!/bin/sh
-# Rebuild $NAME.ko for the kernel being installed (Debian/Ubuntu postinst hook).
+# Rebuild local kernel module for the kernel being installed (postinst hook).
 # \$1 = kernel ABI version (uname -r), \$2 = path to kernel image.
 [ -n "\$1" ] || exit 0
 [ -x $SBIN ] || exit 0
@@ -164,7 +171,7 @@ EOF
     if command -v systemctl >/dev/null 2>&1; then
         cat > "$UNIT" <<EOF
 [Unit]
-Description=Rebuild out-of-tree kernel module ($NAME) for the running kernel
+Description=Rebuild local kernel module for the running kernel
 DefaultDependencies=no
 After=local-fs.target
 Before=systemd-modules-load.service
@@ -185,14 +192,14 @@ EOF
         info "systemctl not available: systemd fallback unit skipped"
     fi
 
-    # 6) load at boot (systemd-modules-load)
+    # 6) load at boot (systemd-modules-load): file name is the codename, content is the module name
     mkdir -p /etc/modules-load.d
-    echo "$NAME" > "/etc/modules-load.d/$NAME.conf" || { warn "cannot write modules-load.d"; return 1; }
-    ok "boot load config: /etc/modules-load.d/$NAME.conf"
+    echo "$NAME" > "/etc/modules-load.d/$CODENAME.conf" || { warn "cannot write modules-load.d"; return 1; }
+    ok "boot load config: /etc/modules-load.d/$CODENAME.conf"
 
     echo
     ok "Persistencia entre cambios de kernel instalada."
-    info "Para quitarla: rm -rf $SRC $HOOK $UNIT /etc/modules-load.d/$NAME.conf $CONF $SBIN"
+    info "Para quitarla: rm -rf $SRC $HOOK $UNIT /etc/modules-load.d/$CODENAME.conf $CONF $SBIN"
     info "                systemctl daemon-reload 2>/dev/null; reboot"
     return 0
 }
@@ -200,22 +207,43 @@ EOF
 ACTION=""
 VER=""
 IF_MISSING=0
-SRC="$SRC_DEFAULT"
+CODENAME="$CODENAME_DEFAULT"
+SRC=""
 NAME="singularity"
 ASSUME_YES=0
+CODENAME_SET=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --install) ACTION=install; shift ;;
         --build) ACTION=build; VER="${2:-}"; shift 2 ;;
         --build-current) ACTION=build; VER="$(uname -r)"; IF_MISSING=1; shift ;;
-        --src) SRC="${2:-$SRC_DEFAULT}"; shift 2 ;;
+        --src) SRC="${2:-}"; shift 2 ;;
         --name) NAME="${2:-singularity}"; shift 2 ;;
+        --codename) CODENAME="${2:-$CODENAME_DEFAULT}"; CODENAME_SET=1; shift 2 ;;
         --yes|-y) ASSUME_YES=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) warn "unknown option: $1"; usage; exit 1 ;;
     esac
 done
+
+# When invoked via the installed helper (/usr/local/sbin/<codename>.sh), the
+# script name itself carries the codename — that is how the boot hook finds
+# its config without passing --codename.
+if [ "${CODENAME_SET:-0}" != "1" ]; then
+    self="$(basename "$0")"
+    case "$self" in
+        kernel-rebuild.sh) : ;;
+        *.sh) CODENAME="${self%.sh}" ;;
+    esac
+fi
+
+# Derive all paths from CODENAME so --codename changes every artifact name.
+if [ -z "$SRC" ]; then SRC="/usr/src/$CODENAME"; fi
+CONF="/etc/$CODENAME.conf"
+HOOK="$HOOK_DIR/zz-$CODENAME"
+UNIT="/etc/systemd/system/$CODENAME.service"
+SBIN="/usr/local/sbin/$CODENAME.sh"
 
 # --build runs from the hook: values come from the config file, not the CLI.
 if [ "$ACTION" = "build" ] && [ -f "$CONF" ]; then

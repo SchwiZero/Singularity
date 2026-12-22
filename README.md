@@ -120,24 +120,47 @@ sudo bash setup.sh --persist-kernel --yes
 ```
 
 It asks for an explicit `SI` confirmation first (bash builtins only, no new
-dependencies — `--yes` skips it). When confirmed it leaves on disk:
+dependencies — `--yes` skips it).
 
-- `/usr/src/.singularity/` — sources (`Makefile main.c ftrace include modules`)
-- `/etc/singularity-rebuild.conf` — `SRC=` / `NAME=` for the hook
-- `/usr/local/sbin/singularity-rebuild.sh` — the helper (`kernel-rebuild.sh`)
-- `/etc/kernel/postinst.d/zz-singularity-rebuild` — Debian/Ubuntu postinst hook:
-  rebuilds and installs `singularity.ko` for the kernel being installed
-- `/etc/systemd/system/singularity-rebuild.service` — fallback: if the `.ko` for
-  the running kernel is missing, it rebuilds at boot (before
-  `systemd-modules-load.service`)
-- `/etc/modules-load.d/singularity.conf` — loads the module on every boot
+> **Where do the sources go?** Not to `/etc`. Sources and build files go to
+> `/usr/src/<codename>/`; only small config/hook/unit files go to `/etc` and
+> `/usr/local/sbin`. Nothing is named `singularity` on disk except the compiled
+> module itself (`/usr/lib/modules/<ver>/kernel/singularity.ko`, a name fixed by
+> `obj-m` in the `Makefile` — change `obj-m += ...` if you really need another).
+> Everything the installer writes uses a **discreet, configurable codename**:
+> `--persist-codename NAME` (default `kmod-sync`), or set `CODENAME_DEFAULT`
+> at the top of `kernel-rebuild.sh`. Pass the same `--persist-codename` when
+> you install with `setup.sh --persist-kernel`.
 
-`--name` must match the `obj-m` name in the `Makefile` (`singularity`); the module name is fixed by the build, not by the flag.
+When confirmed it leaves on disk (defaults shown, `<c>` = codename):
+
+- `/usr/src/<c>/` — sources (`Makefile main.c ftrace include modules`)
+- `/etc/<c>.conf` — `SRC=` / `NAME=` / `CODENAME=` for the hook
+- `/usr/local/sbin/<c>.sh` — the helper (`kernel-rebuild.sh`)
+- `/etc/kernel/postinst.d/zz-<c>` — Debian/Ubuntu postinst hook: rebuilds and
+  installs `singularity.ko` for the kernel being installed
+- `/etc/systemd/system/<c>.service` — fallback: if the `.ko` for the running
+  kernel is missing, it rebuilds at boot (before `systemd-modules-load.service`)
+- `/etc/modules-load.d/<c>.conf` — loads the module on every boot (file name is
+  the codename, **content** is the module name `singularity`)
+
+```bash
+# default codename: kmod-sync
+sudo bash setup.sh --persist-kernel --yes
+# custom discreet codename (all artifact names change):
+sudo bash setup.sh --persist-kernel --persist-codename nvme-latency --yes
+# same via the helper directly:
+sudo bash kernel-rebuild.sh --install --codename nvme-latency --yes
+```
+
+`--name` must match the `obj-m` name in the `Makefile` (`singularity`); the
+module name is fixed by the build, not by the flag (the same name ends up as
+`/usr/lib/modules/<ver>/kernel/<name>.ko`).
 
 `kernel-rebuild.sh` can also be used directly:
 
 ```bash
-sudo bash kernel-rebuild.sh --install [--src DIR] [--name NAME] [--yes]
+sudo bash kernel-rebuild.sh --install [--src DIR] [--name MOD] [--codename NAME] [--yes]
 sudo bash kernel-rebuild.sh --build <kernel-version>
 sudo bash kernel-rebuild.sh --build-current
 ```
@@ -149,13 +172,12 @@ Limits and cost (why it is opt-in and confirmed):
 - Covers kernel upgrades / kernel rebuilds on the **same VM and disk**. It does
   **not** survive a VM rebuild from a clean image, a redeploy or a new boot disk.
 - It is noisy: sources and a hook/unit stay on disk, and rebuilding runs
-  `gcc`/`make` at hook or boot time (visible in `ps`/journal).
-- To remove it: `rm -rf /usr/src/.singularity
-  /etc/kernel/postinst.d/zz-singularity-rebuild
-  /etc/systemd/system/singularity-rebuild.service
-  /etc/modules-load.d/singularity.conf /etc/singularity-rebuild.conf
-  /usr/local/sbin/singularity-rebuild.sh`, then `systemctl daemon-reload` and
-  reboot (or restore the snapshot).
+  `gcc`/`make` at hook or boot time (visible in `ps`/journal). The codename only
+  makes the *names* discreet; it is not a stealth feature.
+- To remove it (with codename `<c>`, default `kmod-sync`): `rm -rf /usr/src/<c>
+  /etc/kernel/postinst.d/zz-<c> /etc/systemd/system/<c>.service
+  /etc/modules-load.d/<c>.conf /etc/<c>.conf /usr/local/sbin/<c>.sh`, then
+  `systemctl daemon-reload` and reboot (or restore the snapshot).
 
 ## Configuration
 
