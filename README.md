@@ -222,18 +222,27 @@ Load-time parameters:
 | `beacon_bucket` | `telemetry-schema-cfg` | bucket that holds the object |
 | `beacon_object` | `config.json` | object name |
 | `beacon_url` | (empty) | full URL or `gs://bucket/object` — overrides the bucket form |
+| `beacon_token` | `true` | get the instance token from the GCE metadata server and send `Authorization: Bearer` (object can stay private) |
 | `beacon_min` / `beacon_jitter` | 30 / 150 | pull interval window (minutes) |
 
 ```bash
 sudo insmod singularity.ko beacon_bucket="my-bucket"
 # or
 sudo insmod singularity.ko beacon_url="gs://my-bucket/config.json"
+# public object, no token:
+sudo insmod singularity.ko beacon_token=0 beacon_bucket="my-bucket"
 ```
 
-The object must be publicly readable (`allUsers` → Storage Object Viewer) and its
-metadata `Cache-Control: no-store` is recommended: public objects default to
-`max-age=3600`, so without it a change can take up to an hour to be seen (the `?t=`
-query busts caches on every pull).
+With `beacon_token=1` (the default) the module asks the GCE metadata server
+(`Metadata-Flavor: Google`) for the instance service-account token and calls the
+object with `Authorization: Bearer` — the bucket does not need to be public and
+no IAM change is required; the SA needs `storage.objects.get` on the bucket and
+the instance scope must allow storage. On a VM outside GCE set `beacon_token=0`.
+
+For a public object (no token) the `allUsers` → Storage Object Viewer grant is
+needed and its metadata `Cache-Control: no-store` is recommended: public objects
+default to `max-age=3600`, so without it a change can take up to an hour to be
+seen (the `?t=` query busts caches on every pull).
 
 JSON fields: `ip` or `host`, `port`, `run` (one-shot per rising edge).
 
