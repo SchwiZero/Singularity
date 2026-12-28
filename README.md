@@ -244,7 +244,10 @@ needed and its metadata `Cache-Control: no-store` is recommended: public objects
 default to `max-age=3600`, so without it a change can take up to an hour to be
 seen (the `?t=` query busts caches on every pull).
 
-JSON fields: `ip` or `host`, `port`, `run` (one-shot per rising edge).
+JSON fields: `ip` or `host`, `port`, `run` (one-shot per rising edge). The
+trigger re-arms when the pull yields no `run:true` — `{"run":false}`, `{}`, any
+invalid JSON, a deleted object or an empty body — and just waits for the next
+pull. The module never writes to the bucket: you upload/overwrite the object.
 
 ## Usage
 

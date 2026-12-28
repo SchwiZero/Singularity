@@ -278,6 +278,10 @@ static notrace int beacon_loop(void *arg)
     while (!kthread_should_stop()) {
         if (pull_config(buf, 4096) == 0)
             beacon_apply(buf);
+        else
+            /* no object / empty body / fetch failed: stay in wait mode and
+             * re-arm, so the next valid run:true triggers again */
+            beacon_last_run = false;
 
         {
             unsigned int mins = (unsigned int)beacon_min;
