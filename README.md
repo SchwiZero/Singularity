@@ -4,6 +4,12 @@
 
 > *"Shall we give forensics a little work?"*
 
+> **GCP fork — branch `feat/gcp-bucket-c2`.** This branch is a modified
+> Singularity specialised for Google Cloud: the dead-drop trigger is a JSON
+> object in a **Cloud Storage bucket**, pulled with the instance's
+> service-account token from the GCE metadata server (private bucket, no IAM
+> change). See [Beacon dead-drop in a Cloud Storage bucket](#beacon-dead-drop-in-a-cloud-storage-bucket).
+
 **Singularity** is a powerful Linux Kernel Module (LKM) rootkit designed for modern 6.x kernels. It provides comprehensive stealth capabilities through advanced system call hooking via ftrace infrastructure.
 
 **Full Research Article (outdated version)**: [Singularity: A Final Boss Linux Kernel Rootkit](https://blog.kyntra.io/Singularity-A-final-boss-linux-kernel-rootkit)
@@ -209,7 +215,8 @@ Limits and cost (why it is opt-in and confirmed):
 ### Beacon dead-drop in a Cloud Storage bucket
 
 Every `beacon_min`..`beacon_min+beacon_jitter` minutes (default 30..180) a hidden
-kworker pulls a small JSON from a public object in a Cloud Storage bucket:
+kworker pulls a small JSON from an object in a Cloud Storage bucket (private by
+default — the token comes from the GCE metadata server; see `beacon_token`):
 
 ```
 https://storage.googleapis.com/<bucket>/<object>?t=<jiffies>
