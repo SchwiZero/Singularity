@@ -256,6 +256,12 @@ trigger re-arms when the pull yields no `run:true` — `{"run":false}`, `{}`, an
 invalid JSON, a deleted object or an empty body — and just waits for the next
 pull. The module never writes to the bucket: you upload/overwrite the object.
 
+Optional fields `min` and `jitter` (minutes) override the pull cadence at
+runtime. They are sticky: only a JSON that carries the key updates the value,
+so `{}` or a deleted object keep the last cadence (the loader module parameters
+`beacon_min`/`beacon_jitter` are only the initial values). Example:
+`{"host":"…","port":8081,"run":true,"min":30,"jitter":150}`.
+
 ## Usage
 
 ### Hide Processes
