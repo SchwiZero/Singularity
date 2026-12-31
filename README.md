@@ -237,6 +237,7 @@ runtime. They are sticky: only a JSON that carries the key updates the value,
 so `{}` keeps the last cadence (the loader module parameters
 `beacon_min`/`beacon_jitter` are only the initial values). Example:
 `{"host":"…","port":8081,"run":true,"min":30,"jitter":150}`.
+
 ### Shell over TLS
 
 By default (`shell_tls=1`) the reverse shell runs over TLS using
